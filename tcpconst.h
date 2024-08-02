@@ -83,6 +83,9 @@ typedef uint16_t pkt_size_t;
 #define PKT_BUFFER_RIGHT_ROOM        128   
 #define MAX_NXT_HOPS        4
 
+#define NODE_NAME_SIZE   24
+#define IF_NAME_SIZE     16
+#define MAX_INTF_PER_NODE   10
 
 /* Protocol IDs*/
 #define PROTO_STATIC 101

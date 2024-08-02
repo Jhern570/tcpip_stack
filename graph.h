@@ -48,10 +48,7 @@
 #include "EventDispatcher/event_dispatcher.h"
 #include "PostgresLibpq/postgresLib.h"
 #include <unordered_map>
-
-#define NODE_NAME_SIZE   24
-#define IF_NAME_SIZE     16
-#define MAX_INTF_PER_NODE   10
+#include "tcpconst.h"
 
 /*Forward Declarations*/
 typedef struct node_ node_t;

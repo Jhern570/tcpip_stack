@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <vector>
 #include <algorithm>
+#include "../common/l3_hdrs.h"
 #include "../tcpconst.h"
 #include "../utils.h"
 #include "../BitOp/bitsop.h"
@@ -35,7 +36,7 @@
 #include "../Layer3/gre-tunneling/gre.h"
 #include "../CLIBuilder/libcli.h"
 #include "../Layer2/transport_svc.h"
-
+#include "../Tracer/tracer.h"
 
 extern void
 snp_flow_init_flow_tree_root(avltree_t *avl_root);
@@ -82,6 +83,9 @@ send_xmit_out (Interface *interface, pkt_block_t *pkt_block)
         return -1;
     }
 
+    tracer (sending_node->dptr, DFLOW_DET, "Pkt : %s Wired out of interface %s\n", 
+        pkt_block_str (pkt_block), interface->if_name.c_str());
+
     Interface *other_interface = interface->GetOtherInterface();
 
     ev_dis_pkt_data = (ev_dis_pkt_data_t *)XCALLOC(0, 1, ev_dis_pkt_data_t);
@@ -98,7 +102,6 @@ send_xmit_out (Interface *interface, pkt_block_t *pkt_block)
     if (!pkt_q_enqueue(EV_DP(nbr_node), DP_PKT_Q(nbr_node),
                        (char *)ev_dis_pkt_data, sizeof(ev_dis_pkt_data_t)))
     {
-
         cprintf("%s : Fatal : Ingress Pkt QueueExhausted\n", nbr_node->node_name);
 
         tcp_ip_free_pkt_buffer(ev_dis_pkt_data->pkt, ev_dis_pkt_data->pkt_size);
@@ -223,6 +226,11 @@ Interface::Interface(std::string if_name, InterfaceType_t iftype)
     this->is_up = true;
     this->ifindex = get_new_ifindex();
     this->cost = INTF_METRIC_DEFAULT;
+    
+    this->pkt_recv = 0;
+    this->pkt_sent = 0;
+    this->xmit_pkt_dropped = 0;
+    this->recvd_pkt_dropped = 0;
 
     this->l2_egress_acc_lst = NULL;
     this->l2_ingress_acc_lst = NULL;
@@ -337,11 +345,13 @@ vlan_id_t
 Interface::GetVlanId()
 {
     cprintf ("Error : Operation %s not supported\n", __func__);
+    return 0;
 }
 
 bool Interface::IsVlanTrunked(vlan_id_t vlan_id)
 {
     cprintf ("Error : Operation %s not supported\n", __func__);
+    return false;
 }
 
 void Interface::SetSwitchport(bool enable)
@@ -352,11 +362,13 @@ void Interface::SetSwitchport(bool enable)
 bool Interface::IntfConfigTransportSvc(std::string& trans_svc) 
 {
    cprintf ("Error : Operation %s not supported\n", __func__);
+   return false;
 }
 
 bool Interface::IntfUnConfigTransportSvc(std::string& trans_svc) 
 {
     cprintf ("Error : Operation %s not supported\n", __func__);
+    return false;
 }
 
 bool Interface::GetSwitchport()
@@ -509,6 +521,9 @@ PhysicalInterface::PhysicalInterface(std::string ifname, InterfaceType_t iftype,
 {
 
     this->switchport = false;
+    
+    memset (this->mac_add.mac, 0, sizeof(this->mac_add.mac));
+
     if (mac_add)
     {
         memcpy(this->mac_add.mac, mac_add->mac, sizeof(*mac_add));
@@ -516,7 +531,9 @@ PhysicalInterface::PhysicalInterface(std::string ifname, InterfaceType_t iftype,
     this->l2_mode = LAN_MODE_NONE;
     this->ip_addr = 0;
     this->mask = 0;
-    this->cost = INTF_METRIC_DEFAULT;
+    this->used_as_underlying_tunnel_intf = 0;
+    this->trans_svc = NULL;
+    this->access_vlan_intf = NULL;
 }
 
 PhysicalInterface::~PhysicalInterface()
@@ -658,18 +675,15 @@ void PhysicalInterface::SetSwitchport(bool enable)
     if (enable)
     {
         this->InterfaceSetIpAddressMask(0, 0);
-        this->l2_mode = LAN_MODE_NONE;
-        this->iftype = INTF_TYPE_VLAN;
+        this->SetL2Mode(LAN_MODE_NONE);
     }
     else
     {
         if (this->access_vlan_intf || this->trans_svc) {
             cprintf("Error : Remove L2 Config first\n");
-            this->switchport = true;
             return;
         }
-        this->l2_mode = LAN_MODE_NONE;
-        this->iftype = INTF_TYPE_PHY;
+        this->SetL2Mode(LAN_MODE_NONE);
     }
     this->switchport = enable;
 }
@@ -738,14 +752,14 @@ bool
 PhysicalInterface::IntfConfigTransportSvc(std::string& trans_svc_name) {
 
     if (!this->switchport) {
-        printf ("Error : Interface %s is not L2 interface\n", this->if_name.c_str());
+        cprintf ("Error : Interface %s is not L2 interface\n", this->if_name.c_str());
         return false;
     }
 
     TransportService *trans_svc_obj = TransportServiceLookUp (this->att_node->TransPortSvcDB, trans_svc_name);
     
     if (!trans_svc_obj) {
-        printf ("Error : Transport Svc do not exist\n");
+        cprintf ("Error : Transport Svc do not exist\n");
         return false;
     }
 
@@ -775,18 +789,16 @@ PhysicalInterface::IntfUnConfigTransportSvc(std::string& trans_svc_name) {
 bool 
 PhysicalInterface::IntfConfigVlan(vlan_id_t vlan_id, bool add)
 {
+    if (!this->GetSwitchport()) return false;
 
-    int i;
-    if (!this->switchport)
-        return false;
     if (this->used_as_underlying_tunnel_intf > 0)
     {
-        cprintf("Error : Intf being used as underlying tunnel interface");
+        cprintf ("Error : Intf being used as underlying tunnel interface\n");
         return false;
     }
 
     if (this->GetL2Mode() == LAN_TRUNK_MODE) {
-        cprintf ("Error : Cannot (Un)configure Access Vlan to Interface in Trunk Mode");
+        cprintf ("Error : Cannot (Un)configure Access Vlan to Interface in Trunk Mode\n");
         return false;
     }
 
@@ -797,19 +809,20 @@ PhysicalInterface::IntfConfigVlan(vlan_id_t vlan_id, bool add)
 
         if (this->access_vlan_intf)
         {
-            cprintf("Error : Access Mode Interface already in vlan %u", this->access_vlan_intf->GetVlanId());
+            cprintf("Error : Access Mode Interface already in vlan %u\n", this->access_vlan_intf->GetVlanId());
             return false;
         }
 
         this->access_vlan_intf = VlanInterface::VlanInterfaceLookUp(this->att_node, vlan_id);
-        
+
         if (!this->access_vlan_intf)
         {
-            cprintf("Error : Vlan Interface not found");
+            cprintf("Error : Vlan Interface not found\n");
             return false;
         }
+
         this->access_vlan_intf->access_member_intf_lst.push_back(this);
-        this->l2_mode = LAN_ACCESS_MODE;
+        this->SetL2Mode(LAN_ACCESS_MODE);
         this->access_vlan_intf->InterfaceLockStatic();
         this->InterfaceLockStatic();
         return true;
@@ -824,12 +837,12 @@ PhysicalInterface::IntfConfigVlan(vlan_id_t vlan_id, bool add)
                 this->InterfaceUnLockStatic();
                 this->access_vlan_intf->InterfaceUnLockStatic();
                 this->access_vlan_intf = NULL;
-                this->l2_mode = LAN_MODE_NONE;
+                this->SetL2Mode(LAN_MODE_NONE);
 
                 return true;
             }
             {
-                cprintf("Error : Interface not in vlan %u", vlan_id);
+                cprintf("Error : Interface not in vlan %u\n", vlan_id);
                 return false;
             }
     }
@@ -927,6 +940,7 @@ void VirtualInterface::PrintInterfaceDetails()
 bool 
 VirtualInterface::IsInterfaceUp(vlan_id_t vlan_id) {
     cprintf ("Error : Operation %s not supported\n", __func__);
+    return true;
 }
 
 
@@ -948,6 +962,13 @@ GRETunnelInterface::GRETunnelInterface(uint32_t tunnel_id)
     this->tunnel_id = tunnel_id;
     this->config_flags = 0;
     this->config_flags |= GRE_TUNNEL_TUNNEL_ID_SET;
+    this->tunnel_src_intf = NULL;
+    this->tunnel_src_ip = 0;
+    this->tunnel_dst_ip = 0;
+    this->lcl_ip = 0;
+    this->mask = 0;
+    this->virtual_port_intf = NULL;
+
 }
 
 GRETunnelInterface::~GRETunnelInterface() {
@@ -997,7 +1018,7 @@ GRETunnelInterface::SetTunnelSource(PhysicalInterface *interface)
     {
         if (this->tunnel_src_intf == interface)
         {
-            return;
+            return true;
         }
 	if (this->tunnel_src_intf &&
 		this->tunnel_src_intf != interface) {
@@ -1211,7 +1232,8 @@ GRETunnelInterface::InterfaceReleaseAllResources() {
 VirtualPort::VirtualPort(std::string ifname) 
     : VirtualInterface(ifname, INTF_TYPE_VIRTUAL_PORT)
 {
-
+    this->olay_tunnel_intf = NULL;
+    this->trans_svc = NULL;
 }
 
 VirtualPort::~VirtualPort()

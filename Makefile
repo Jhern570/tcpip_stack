@@ -74,6 +74,7 @@ OBJS=gluethread/glthread.o \
 		  PostgresLibpq/postgresLib.o \
 		  common/cp2dp.o \
 		  dpdk/layer3/dp_rtm.o \
+		  vrf/vrf.o \
 		  #Layer2/stp/stp_state_machine.o \
 		  Layer2/stp/stp_bpdu.o \
 		  Layer2/stp/stp_init.o \
@@ -116,6 +117,9 @@ tcpstack.exe:main.o ${OBJS} CLIBuilder/clibuilder.a LinuxMemoryManager/libmm.a F
 
 notif.o:notif.c
 	${CC} ${CFLAGS} -c -I gluethread -I . notif.c -o notif.o
+
+vrf/vrf.o:vrf/vrf.cpp
+	${CC} ${CFLAGS} -c -I . vrf/vrf.cpp -o vrf/vrf.o
 
 tcpip_notif.o:tcpip_notif.c
 	${CC} ${CFLAGS} -c -I gluethread -I . tcpip_notif.c -o tcpip_notif.o
@@ -278,6 +282,7 @@ clean:
 	rm -f gluethread/glthread.o
 	rm -f Tree/avl.o
 	rm -f mtrie/*.o
+	rm -f vrf/*.o
 	rm -f *exe
 	rm -f ted/*.o
 	rm -f flow/*.o

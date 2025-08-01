@@ -1,0 +1,8 @@
+1. Represent each isolated functionality as a Node of a graph
+2. Implement Plugin Play model , where each node can be inserted or removed from graph ( at run time )
+3. Unified interface for each node ( Pkts Batch in , Pkts Batch out )
+4. Each node can be programmed to have its own dedicated thread or share a thread with others.
+5. Avoid Memcpy on packets in a data path 
+6. Take care of L1/L2 Cache coherency of Instruction pipeline of a processor ( Minimize touching DRAM )
+7. Use hugepage-backed ring-buffer pools, Pre-allocate packet buffers, Return buffers to the pool locklessly.
+

@@ -870,24 +870,25 @@ vlan_cli_config_tree(param_t *root)
         static param_t vlan;
         init_param(&vlan, CMD, "vlan", 0, 0, INVALID, 0, "\"vlan\" keyword");
         libcli_register_param(root, &vlan);
+        libcli_param_list(&vlan);
         {
             /*config node <node-name> interface <if-name> vlan <vlan-id>*/
             static param_t vlan_id;
             init_param(&vlan_id, LEAF, 0, intf_config_handler, validate_vlan_id, INT, "vlan-id", "vlan id(1-4096)");
             libcli_register_param(&vlan, &vlan_id);
             libcli_set_param_cmd_code(&vlan_id, CMDCODE_CONFIG_INTF_VLAN_CREATE);
-
-            /*config node <node-name> interface vlan <vlan-id> vni <vni-id>*/
-            static param_t vni;
-            init_param(&vni, CMD, "vni", 0, 0, INVALID, 0, "\"vni\" keyword");
-            libcli_register_param(&vlan_id, &vni);
             {
-                static param_t vni_id;
-                init_param(&vni_id, LEAF, 0, intf_config_handler, validate_vni_id, INT, "vni-id", "vni id(1-16777215)");
-                libcli_register_param(&vni, &vni_id);
-                libcli_set_param_cmd_code(&vni_id, CMDCODE_CONFIG_INTF_VLAN_VNI);
+                /*config node <node-name> interface vlan <vlan-id> vni <vni-id>*/
+                static param_t vni;
+                init_param(&vni, CMD, "vni", 0, 0, INVALID, 0, "\"vni\" keyword");
+                libcli_register_param(&vlan_id, &vni);
+                {
+                    static param_t vni_id;
+                    init_param(&vni_id, LEAF, 0, intf_config_handler, validate_vni_id, INT, "vni-id", "vni id(1-16777215)");
+                    libcli_register_param(&vni, &vni_id);
+                    libcli_set_param_cmd_code(&vni_id, CMDCODE_CONFIG_INTF_VLAN_VNI);
+                }
             }
-
              uint64_t unsupported_configs = ~0;
              unsupported_configs &= ~INTF_CONFIG_NOT_SUPPORTED_IP_ADDRESS;
              unsupported_configs &= ~INTF_CONFIG_NOT_SUPPORTED_UP_DOWN;

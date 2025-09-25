@@ -1302,6 +1302,7 @@ nw_init_cli(){
             static param_t route;
             init_param(&route, CMD, "route", 0, 0, INVALID, 0, "L3 route");
             libcli_register_param(&node_name, &route);
+            libcli_param_list(&route);
             {
                 /*config node <node-name> route <ip-address>*/    
                 static param_t ip_addr;

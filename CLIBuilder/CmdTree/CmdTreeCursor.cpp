@@ -2082,7 +2082,6 @@ cmdtc_parse_full_command (cli_t *cli) {
                 }
                 return true;
             }
-
             cmdtc->curr_param = param;
             cmdtc_param_exit_forward (cmdtc, (param_t *)StackGetTopElem (cmdtc->params_stack));
             push(cmdtc->params_stack, (void *)param);

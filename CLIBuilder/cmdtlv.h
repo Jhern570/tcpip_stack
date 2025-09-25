@@ -33,6 +33,7 @@
 typedef struct tlv_struct{
     uint8_t tlv_type;
     leaf_type_t leaf_type;
+    uint32_t flags;
     unsigned char leaf_id[LEAF_ID_SIZE];
     unsigned char value[LEAF_VALUE_HOLDER_SIZE];
 } tlv_struct_t;

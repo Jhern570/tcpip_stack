@@ -400,6 +400,8 @@ cmd_tree_convert_param_to_tlv (param_t *param, unsigned char *curr_leaf_value) {
         prepare_tlv_from_leaf(GET_PARAM_LEAF(param), (tlv));
         put_value_in_tlv((tlv), (const char *)curr_leaf_value);
     }
+
+    tlv->flags = param->flags;
     return tlv;
 }
 
